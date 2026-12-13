@@ -391,6 +391,20 @@
   .mappa-azioni .sep{width:6px}
   .zoom-val{min-width:44px;text-align:center}
   .gira-tel{font-size:12px;margin:0 0 6px}
+  .area-freccia{flex:0 0 auto;width:30px;height:30px;border-radius:8px;font-size:16px;color:var(--muted);display:flex;align-items:center;justify-content:center}
+  .area-freccia:hover{background:var(--surface-2);color:var(--text)}
+  .area-card.chiusa .area-top h3,.area-card.chiusa .area-top{cursor:default}
+  .area-riepilogo{padding:8px 14px 12px 20px;display:flex;flex-direction:column;gap:6px;cursor:pointer}
+  .riep-riga{display:grid;grid-template-columns:minmax(110px,200px) 44px 1fr;gap:8px;align-items:baseline;font-size:13px}
+  .riep-mans{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .riep-conta{font:600 12px "JetBrains Mono",monospace}
+  .riep-conta.ko{color:var(--rosso)} .riep-conta.ok{color:var(--verde)}
+  .riep-nomi{color:var(--muted);min-width:0}
+  @media(max-width:760px){
+    .riep-riga{grid-template-columns:1fr auto;grid-template-areas:"m c" "n n";gap:2px 8px}
+    .riep-mans{grid-area:m} .riep-conta{grid-area:c} .riep-nomi{grid-area:n}
+    .area-freccia{width:38px;height:38px;font-size:18px}
+  }
   .mano-testa{display:flex;gap:8px;align-items:stretch;margin-bottom:12px}
   .mano-testa .mano-schede{flex:1;margin-bottom:0}
   .mano-pdf{flex:0 0 auto;align-self:center}
@@ -2116,6 +2130,10 @@ function ManodoperaView({ aree, presenti, isAdmin, onSalva, onSalvaPresenti, log
   /* due schede: l'organico per aree e mansioni, e l'elenco di chi c'è */
   const [scheda, setScheda] = useState(() => { try { return localStorage.getItem("vigilia_mano_scheda") || "organico"; } catch (e) { return "organico"; } });
   const vai = (k) => { setScheda(k); try { localStorage.setItem("vigilia_mano_scheda", k); } catch (e) { } };
+  /* aree raccolte: si vedono solo intestazione e nomi raggruppati per mansione (scelta di questo telefono) */
+  const [chiuse, setChiuse] = useState(() => { try { return JSON.parse(localStorage.getItem("vigilia_mano_chiuse") || "[]"); } catch (e) { return []; } });
+  const salvaChiuse = (l) => { setChiuse(l); try { localStorage.setItem("vigilia_mano_chiuse", JSON.stringify(l)); } catch (e) { } };
+  const giraArea = (id) => salvaChiuse(chiuse.includes(id) ? chiuse.filter(x => x !== id) : [...chiuse, id]);
   const [mostraFasce, setMostraFasce] = useState(true);
   const [turno, setTurno] = useState(() => {
     try {
@@ -2476,6 +2494,13 @@ function ManodoperaView({ aree, presenti, isAdmin, onSalva, onSalvaPresenti, log
         </div>
       )}
 
+      {aree.length > 1 && (
+        <div className="row no-print" style={{ gap: 6, margin: "0 0 10px", flexWrap: "wrap" }}>
+          <button className="btn ghost sm" onClick={() => salvaChiuse(aree.map(a => a.id))}>▸ Raccogli tutte</button>
+          <button className="btn ghost sm" onClick={() => salvaChiuse([])}>▾ Apri tutte</button>
+        </div>
+      )}
+
       {aree.length === 0 && (
         <p className="hint" style={{ margin: "10px 0 16px" }}>
           Nessuna area ancora. Crea la prima qui sotto (Bar, Cucina, Casse, Consolle, Sicurezza…), poi dentro ogni area aggiungi le mansioni con quante persone servono.
@@ -2486,25 +2511,44 @@ function ManodoperaView({ aree, presenti, isAdmin, onSalva, onSalvaPresenti, log
         const t = totArea(a), manca = t.rich - t.pres;
         const c = colore(a.colore);
         return (
-          <div key={a.id} className="area-card">
+          <div key={a.id} className={"area-card" + (chiuse.includes(a.id) ? " chiusa" : "")}>
             <div className="area-top" style={{ borderLeftColor: c.bg }}>
-              {isAdmin
+              <button className="area-freccia" onClick={() => giraArea(a.id)}
+                title={chiuse.includes(a.id) ? "Apri l'area" : "Raccogli l'area"} aria-expanded={!chiuse.includes(a.id)}>
+                {chiuse.includes(a.id) ? "▸" : "▾"}
+              </button>
+              {isAdmin && !chiuse.includes(a.id)
                 ? <input value={a.nome} style={{ flex: 1, background: "transparent", border: "none", fontWeight: 700, fontSize: 16, padding: 0 }}
                     onChange={e => patchArea(a.id, { nome: e.target.value })}
                     onBlur={() => log("ha rinominato un'area in " + a.nome)} />
-                : <h3>{a.nome}</h3>}
+                : <h3 onClick={() => chiuse.includes(a.id) && giraArea(a.id)} style={chiuse.includes(a.id) ? { cursor: "pointer" } : undefined}>{a.nome}</h3>}
               <span className={"copertura " + (manca > 0 ? "ko" : "ok")}>{t.pres}/{t.rich}{manca > 0 ? " · -" + manca : " ✓"}</span>
-              {isAdmin && (
+              {isAdmin && !chiuse.includes(a.id) && (
                 <select value={a.colore} onChange={e => patchArea(a.id, { colore: e.target.value })} style={{ width: 110 }}>
                   {COLORI.map(x => <option key={x.id} value={x.id}>{x.id}</option>)}
                 </select>
               )}
-              {isAdmin && <button className="btn ghost sm" onClick={() => {
+              {isAdmin && !chiuse.includes(a.id) && <button className="btn ghost sm" onClick={() => {
                 if (confirm("Eliminare l'area " + a.nome + " con tutte le mansioni?"))
                   salva(aree.filter(x => x.id !== a.id), "ha eliminato l'area " + a.nome);
               }}>×</button>}
             </div>
 
+            {chiuse.includes(a.id) ? (
+              <div className="area-riepilogo" onClick={() => giraArea(a.id)}>
+                {(a.mansioni || []).length === 0 && <span className="hint">Nessuna mansione</span>}
+                {(a.mansioni || []).map(m => {
+                  const l = personeDi(m), rich = m.richiesti || 0;
+                  return (
+                    <div key={m.id} className="riep-riga">
+                      <span className="riep-mans">{m.nome}</span>
+                      <span className={"riep-conta " + (l.length < rich ? "ko" : "ok")}>{l.length}/{rich}</span>
+                      <span className="riep-nomi">{l.length ? l.map(p => p.nome + (fasciaTxt(p) ? " (" + fasciaTxt(p) + ")" : "")).join(", ") : "nessuno"}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (<>
             {(a.mansioni || []).length > 0 && (
               <div className="intestazione">
                 <span>Mansione</span><span>Rich.</span><span>Pres.</span><span>Mancano</span>
@@ -2575,6 +2619,7 @@ function ManodoperaView({ aree, presenti, isAdmin, onSalva, onSalvaPresenti, log
                 <button className="btn ghost sm" onClick={() => aggiungiMansione(a)}>+ Mansione</button>
               </div>
             )}
+            </>)}
           </div>
         );
       })}
