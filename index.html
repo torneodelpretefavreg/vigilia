@@ -419,7 +419,11 @@
   .tag.pos{color:var(--blu,#3E9BE0);border-color:currentColor} .tag.contanti{color:var(--verde);border-color:currentColor}
   .tag.cassa{color:var(--muted);margin-left:4px}
   tr.da-cassa td{background:var(--surface-2)}
-  .casse-enti{display:flex;flex-direction:column;gap:3px;font-size:13px;margin-bottom:6px}
+  .incasso-top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 16px; padding:12px 16px; margin-bottom:12px; border-radius:12px; background:var(--surface); border:2px solid var(--verde); cursor:pointer; }
+.incasso-top b { display:block; font-size:28px; color:var(--verde); line-height:1.1; }
+.incasso-top i { font-style:normal; font-size:13px; opacity:.75; }
+.incasso-top span { font-size:14px; font-weight:600; }
+.casse-enti{display:flex;flex-direction:column;gap:3px;font-size:13px;margin-bottom:6px}
   .tagli-titolo{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:12px 0 6px}
   .tagli{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px}
   .taglio{display:grid;grid-template-columns:58px 12px 1fr 80px;align-items:center;gap:6px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:4px 8px}
@@ -3297,11 +3301,23 @@ function FinanzeView({ finanze, pronte, onSalva: salvaDoc, log, mostra }) {
   };
 
   const versamenti = useMemo(() => calcolaVersamenti(R.enti), [R]);
+  const incassoCasse = useMemo(() => {
+    const att = (casse || []).filter(c => c.inRipartizione !== false);
+    const contanti = c2c(att.filter(c => c.tipo !== "pos").reduce((t, c) => t + lordoCassa(c) - fondoCassa(c), 0));
+    const pos = c2c(att.filter(c => c.tipo === "pos").reduce((t, c) => t + lordoCassa(c), 0));
+    return { n: att.length, contanti, pos, totale: c2c(contanti + pos) };
+  }, [casse]);
 
   if (!pronte) return <div style={{ padding: 40 }} className="hint">Carico costi e ricavi…</div>;
 
   return (
     <div style={{ marginTop: 16 }}>
+      {incassoCasse.n > 0 && (
+        <div className="incasso-top" onClick={() => setSotto("casse")} title="Apri Casse e POS">
+          <div><b className="num">{euro(incassoCasse.totale)}</b><i>incasso netto (senza fondo cassa)</i></div>
+          <span>contanti {euro(incassoCasse.contanti)} · POS {euro(incassoCasse.pos)}</span>
+        </div>
+      )}
       <div className="stats" style={{ marginBottom: 14 }}>
         <div className="stat ok"><b className="num">{euro(R.ricaviNetti)}</b><i>ricavi netti</i></div>
         <div className="stat bad"><b className="num">{euro(R.costi)}</b><i>costi</i></div>
