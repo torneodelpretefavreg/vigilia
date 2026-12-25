@@ -410,6 +410,10 @@
   .cassa-testa{display:flex;align-items:center;gap:8px;padding:8px 12px}
   .cassa-nome{flex:1;min-width:0;text-align:left;font-weight:700;font-size:16px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .cassa-tot{font-weight:700;font-size:16px}
+  .cassa-ordine{display:flex;flex-direction:column;gap:2px;flex:0 0 auto}
+  .cassa-ordine button{width:34px;height:22px;border:1px solid var(--line);border-radius:6px;font-size:11px;color:var(--muted);line-height:1}
+  .cassa-ordine button:disabled{opacity:.3}
+  @media(max-width:760px){.cassa-ordine button{width:40px;height:26px}}
   .cassa-riep{padding:0 14px 10px 50px;font-size:13px;color:var(--muted);cursor:pointer}
   .cassa-corpo{padding:4px 14px 14px;border-top:1px solid var(--line)}
   .tag.pos{color:var(--blu,#3E9BE0);border-color:currentColor} .tag.contanti{color:var(--verde);border-color:currentColor}
@@ -3599,6 +3603,12 @@ function CasseView({ casse, enti, onSalva, log, mostra }) {
     log("ha eliminato " + c.nome + " da Casse e POS");
   };
   const gira = (id) => { const s = new Set(aperte); s.has(id) ? s.delete(id) : s.add(id); setAperte(s); };
+  /* sposta una cassa di un posto in su (-1) o in giù (+1) */
+  const sposta = (i, d) => {
+    const j = i + d; if (j < 0 || j >= casse.length) return;
+    const l = casse.slice(); const [x] = l.splice(i, 1); l.splice(j, 0, x);
+    onSalva(l);
+  };
   const nomeEnte = (id) => { const e = enti.find(x => x.id === id); return e ? e.nome : ""; };
 
   const attive = casse.filter(c => c.inRipartizione !== false);
@@ -3642,7 +3652,7 @@ function CasseView({ casse, enti, onSalva, log, mostra }) {
 
       {casse.length === 0 && <p className="hint" style={{ margin: "12px 2px" }}>Nessuna cassa. Aggiungi qui sopra le casse contanti e i POS della serata.</p>}
 
-      {casse.map(c => {
+      {casse.map((c, i) => {
         const pos = c.tipo === "pos", lordo = lordoCassa(c), fondo = fondoCassa(c), aperta = aperte.has(c.id);
         return (
           <div key={c.id} className={"cassa-card" + (c.inRipartizione === false ? " esclusa" : "")}>
@@ -3651,6 +3661,12 @@ function CasseView({ casse, enti, onSalva, log, mostra }) {
               <span className={"tag " + (pos ? "pos" : "contanti")}>{pos ? "POS" : "Contanti"}</span>
               <button className="cassa-nome" onClick={() => gira(c.id)}>{c.nome}</button>
               <span className="cassa-tot num">{euro(pos ? lordo : lordo - fondo)}</span>
+              {casse.length > 1 && (
+                <span className="cassa-ordine">
+                  <button title="Sposta su" disabled={i === 0} onClick={() => sposta(i, -1)}>▲</button>
+                  <button title="Sposta giù" disabled={i === casse.length - 1} onClick={() => sposta(i, 1)}>▼</button>
+                </span>
+              )}
             </div>
             {!aperta && (
               <div className="cassa-riep" onClick={() => gira(c.id)}>
