@@ -405,6 +405,35 @@
     .riep-mans{grid-area:m} .riep-conta{grid-area:c} .riep-nomi{grid-area:n}
     .area-freccia{width:38px;height:38px;font-size:18px}
   }
+  .cassa-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);margin-top:10px;overflow:hidden}
+  .cassa-card.esclusa{opacity:.6}
+  .cassa-testa{display:flex;align-items:center;gap:8px;padding:8px 12px}
+  .cassa-nome{flex:1;min-width:0;text-align:left;font-weight:700;font-size:16px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cassa-tot{font-weight:700;font-size:16px}
+  .cassa-riep{padding:0 14px 10px 50px;font-size:13px;color:var(--muted);cursor:pointer}
+  .cassa-corpo{padding:4px 14px 14px;border-top:1px solid var(--line)}
+  .tag.pos{color:var(--blu,#3E9BE0);border-color:currentColor} .tag.contanti{color:var(--verde);border-color:currentColor}
+  .tag.cassa{color:var(--muted);margin-left:4px}
+  tr.da-cassa td{background:var(--surface-2)}
+  .casse-enti{display:flex;flex-direction:column;gap:3px;font-size:13px;margin-bottom:6px}
+  .tagli-titolo{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:12px 0 6px}
+  .tagli{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px}
+  .taglio{display:grid;grid-template-columns:58px 12px 1fr 80px;align-items:center;gap:6px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:4px 8px}
+  .taglio.moneta{border-style:dashed}
+  .taglio-v{font:700 14px "JetBrains Mono",monospace;text-align:right}
+  .taglio-x{color:var(--muted);text-align:center}
+  .taglio input{padding:6px 8px;text-align:center;min-width:0}
+  .taglio-sub{font-size:12px;color:var(--muted);text-align:right}
+  .cassa-conti{margin-top:10px;display:flex;flex-direction:column;gap:3px;max-width:340px;margin-left:auto}
+  .cassa-conti>div{display:flex;justify-content:space-between;font-size:14px}
+  .cassa-conti .tot{border-top:1px solid var(--line);padding-top:4px;font-size:16px}
+  @media(max-width:760px){
+    .tagli{grid-template-columns:minmax(0,1fr)}
+    .taglio{grid-template-columns:64px 14px 1fr 84px}
+    .taglio input{min-height:36px;font-size:17px;padding:4px 8px}
+    .taglio{padding:3px 8px}
+    .cassa-conti{max-width:none}
+  }
   .mano-testa{display:flex;gap:8px;align-items:stretch;margin-bottom:12px}
   .mano-testa .mano-schede{flex:1;margin-bottom:0}
   .mano-pdf{flex:0 0 auto;align-self:center}
@@ -930,6 +959,34 @@ function calcolaRipartizione(voci, enti) {
 
   return { enti: lista, controparti, attivita, ricaviLordi, ricaviNetti, incassoAssoc, girate, costi, risultato, prelievi, fondi, fondiRestituiti, fondoIncassi, propri, senzaEnte, daConsuntivare, quotaTot };
 }
+/* ---------- Casse e POS ----------
+   Ogni cassa contanti ha il fondo cassa e il conteggio per taglio; ogni POS ha il suo totale.
+   In ripartizione diventano voci come le altre: un ricavo per l'incasso (fondo compreso, per le casse)
+   e, se c'è, un fondo cassa "già negli incassi", da restituire a chi l'ha messo. */
+const TAGLI = [500, 200, 100, 50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01];
+const numIt = (x) => { const n = parseFloat(String(x === undefined || x === null ? "" : x).replace(",", ".")); return isNaN(n) ? 0 : n; };
+const c2c = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const contatoTagli = (c) => c2c(TAGLI.reduce((t, v) => t + numIt((c.tagli || {})[String(v)]) * v, 0));
+const haTagli = (c) => TAGLI.some(v => numIt((c.tagli || {})[String(v)]) > 0);
+/* incasso lordo della cassa: per i contanti il conteggio dei tagli (o il totale scritto a mano se i tagli sono vuoti) */
+const lordoCassa = (c) => c.tipo === "pos" ? c2c(numIt(c.totale)) : (haTagli(c) ? contatoTagli(c) : c2c(numIt(c.totale)));
+const fondoCassa = (c) => c.tipo === "pos" ? 0 : c2c(numIt(c.fondo));
+function vociDaCasse(casse) {
+  const out = [];
+  (casse || []).forEach(c => {
+    if (c.inRipartizione === false) return;
+    const lordo = lordoCassa(c), fondo = fondoCassa(c);
+    const nome = c.nome || (c.tipo === "pos" ? "POS" : "Cassa");
+    if (lordo) out.push({ id: "cassa-" + c.id, daCassa: c.id, tipo: "ricavo", voce: "Incasso " + nome + (c.tipo === "pos" ? " (POS)" : " (contanti)"),
+      ente: c.ente || "", presso: "", soggetto: "", preventivo: 0, consuntivo: lordo, quotaAssoc: 100, ripartita: true, incluso: false,
+      restituito: false, statoFondo: "", data: c.data || "", note: c.note || "" });
+    if (fondo) out.push({ id: "cassa-f-" + c.id, daCassa: c.id, tipo: "fondo", voce: "Fondo cassa " + nome,
+      ente: c.fondoDa || c.ente || "", presso: c.ente || "", soggetto: "", preventivo: 0, consuntivo: fondo, quotaAssoc: 100, ripartita: true,
+      incluso: true, statoFondo: "incluso", restituito: false, data: c.data || "", note: "" });
+  });
+  return out;
+}
+
 /* chi versa a chi per pareggiare i conguagli: il minor numero di bonifici */
 function calcolaVersamenti(listaEnti) {
   const deb = listaEnti.filter(e => e.conguaglio < -0.005).map(e => ({ n: e.ente.nome, v: -e.conguaglio })).sort((a, b) => b.v - a.v);
@@ -1079,7 +1136,7 @@ function useDati(attivo, fbAdmin) {
          così nessun salvataggio parte da uno stato vuoto e cancella le voci già inserite */
       const u5 = imp("finanze").onSnapshot({ includeMetadataChanges: true }, d => {
         const v = d.data();
-        setFinanze({ voci: (v && v.voci) || [], soggetti: (v && v.soggetti) || [], enti: (v && v.enti) || null });
+        setFinanze({ voci: (v && v.voci) || [], soggetti: (v && v.soggetti) || [], enti: (v && v.enti) || null, casse: (v && v.casse) || [] });
         if (d.exists || !d.metadata.fromCache) setFinanzePronte(true);
       }, segnalaCome("lettura di costi e ricavi"));
       const u6 = imp("permessi").onSnapshot({ includeMetadataChanges: true }, d => {
@@ -2882,15 +2939,18 @@ function FinanzeView({ finanze, pronte, onSalva: salvaDoc, log, mostra }) {
   const nomeSoggetto = (id) => { const s = soggetti.find(x => x.id === id); return s ? s.nome : "—"; };
   const nomeEnte = (id) => { const e = enti.find(x => x.id === id); return e ? e.nome : "—"; };
 
-  const R = useMemo(() => calcolaRipartizione(voci, enti), [voci, enti]);
+  const casse = finanze.casse || [];
+  /* le casse entrano nella ripartizione come voci, calcolate (non salvate due volte) */
+  const vociTutte = useMemo(() => voci.concat(vociDaCasse(casse)), [voci, casse]);
+  const R = useMemo(() => calcolaRipartizione(vociTutte, enti), [vociTutte, enti]);
 
   const listaVoci = useMemo(() => {
-    let l = voci.slice();
+    let l = vociTutte.slice();
     if (["costo", "ricavo", "prelievo", "fondo"].indexOf(filtro) >= 0) l = l.filter(v => (v.tipo || "costo") === filtro);
     if (filtro === "daconsuntivare") l = l.filter(v => v.consuntivo === null || v.consuntivo === undefined);
     if (filtroEnte) l = l.filter(v => (v.ente || "") === filtroEnte);
     return l.sort((a, b) => (b.creata || 0) - (a.creata || 0));
-  }, [voci, filtro, filtroEnte]);
+  }, [vociTutte, filtro, filtroEnte]);
 
   const salvaVoce = (v) => {
     const dati = { ...v, ...firma() };
@@ -2964,7 +3024,7 @@ function FinanzeView({ finanze, pronte, onSalva: salvaDoc, log, mostra }) {
   const righeDettaglio = () => {
     const h = ["Tipo", "Voce", "Associazione", "Controparte", "Preventivo", "Consuntivo", "Importo usato",
       "% alle associazioni", "Netto associazioni", "Da girare", "Ripartita", "Data", "Note"];
-    const r = voci.slice().sort((a, b) => String(a.tipo).localeCompare(String(b.tipo)) || String(a.voce).localeCompare(String(b.voce), "it")).map(v => {
+    const r = vociTutte.slice().sort((a, b) => String(a.tipo).localeCompare(String(b.tipo)) || String(a.voce).localeCompare(String(b.voce), "it")).map(v => {
       const imp = importoVoce(v), q = quotaAssoc(v);
       const netto = v.tipo === "ricavo" ? imp * q / 100 : imp;
       const et = (TIPI_VOCE.find(t => t.id === (v.tipo || "costo")) || TIPI_VOCE[0]).label + (fondoRestituito(v) ? " (restituito)" : "") + (fondoNegliIncassi(v) || ricavoNegliIncassi(v) ? " (già nelle casse)" : "");
@@ -3250,6 +3310,7 @@ function FinanzeView({ finanze, pronte, onSalva: salvaDoc, log, mostra }) {
 
       <div className="segcaps">
         <button className={sotto === "voci" ? "on" : ""} onClick={() => setSotto("voci")}>Costi & ricavi</button>
+        <button className={sotto === "casse" ? "on" : ""} onClick={() => setSotto("casse")}>Casse e POS</button>
         <button className={sotto === "ripartizione" ? "on" : ""} onClick={() => setSotto("ripartizione")}>Ripartizione</button>
         <button className={sotto === "anagrafica" ? "on" : ""} onClick={() => setSotto("anagrafica")}>Controparti</button>
         <button className={sotto === "enti" ? "on" : ""} onClick={() => setSotto("enti")}>Associazioni</button>
@@ -3280,9 +3341,11 @@ function FinanzeView({ finanze, pronte, onSalva: salvaDoc, log, mostra }) {
                 {listaVoci.map(v => {
                   const q = quotaAssoc(v);
                   return (
-                    <tr key={v.id} className="fin-riga" onClick={() => setModaleVoce(v)}>
+                    <tr key={v.id} className={"fin-riga" + (v.daCassa ? " da-cassa" : "")} onClick={() => v.daCassa ? setSotto("casse") : setModaleVoce(v)}
+                      title={v.daCassa ? "Calcolata dalla sezione Casse e POS: si modifica lì" : ""}>
                       <td data-label="Voce">
                         <span className={"tag " + (v.tipo || "costo")}>{tipoVoceLabel(v.tipo)}</span>
+                        {v.daCassa && <span className="tag cassa">da Casse e POS</span>}
                         <div className="fin-cat">{v.voce}</div>
                         <div className="fin-sub">
                           {v.data ? v.data + " · " : ""}
@@ -3305,6 +3368,10 @@ function FinanzeView({ finanze, pronte, onSalva: salvaDoc, log, mostra }) {
             </table>
           )}
         </div>
+      )}
+
+      {sotto === "casse" && (
+        <CasseView casse={casse} enti={enti} onSalva={(lista) => onSalva({ ...finanze, casse: lista })} log={log} mostra={mostra} />
       )}
 
       {sotto === "ripartizione" && (
@@ -3510,6 +3577,150 @@ function FinanzeView({ finanze, pronte, onSalva: salvaDoc, log, mostra }) {
         <ModaleVoce dati={modaleVoce} soggetti={soggetti} enti={enti}
           onChiudi={() => setModaleVoce(null)} onSalva={salvaVoce} onElimina={eliminaVoce} />
       )}
+    </div>
+  );
+}
+
+/* ---------- Casse e POS: incassi per tipo, fondo cassa e conteggio dei contanti ---------- */
+function CasseView({ casse, enti, onSalva, log, mostra }) {
+  const [aperte, setAperte] = useState(() => new Set());
+  const patch = (id, p) => onSalva(casse.map(c => (c.id === id ? { ...c, ...p } : c)));
+  const patchTaglio = (c, v, n) => patch(c.id, { tagli: { ...(c.tagli || {}), [String(v)]: n } });
+  const nuova = (tipo) => {
+    const n = casse.filter(c => c.tipo === tipo).length + 1;
+    const c = { id: uid(), tipo, nome: (tipo === "pos" ? "POS " : "Cassa ") + n, ente: "", fondoDa: "", fondo: "", totale: "", tagli: {}, note: "", inRipartizione: true };
+    onSalva([...casse, c]);
+    setAperte(new Set([...aperte, c.id]));
+    log("ha aggiunto " + c.nome + " in Casse e POS");
+  };
+  const elimina = (c) => {
+    if (!confirm("Eliminare " + c.nome + "? Il suo incasso esce anche dalla ripartizione.")) return;
+    onSalva(casse.filter(x => x.id !== c.id));
+    log("ha eliminato " + c.nome + " da Casse e POS");
+  };
+  const gira = (id) => { const s = new Set(aperte); s.has(id) ? s.delete(id) : s.add(id); setAperte(s); };
+  const nomeEnte = (id) => { const e = enti.find(x => x.id === id); return e ? e.nome : ""; };
+
+  const attive = casse.filter(c => c.inRipartizione !== false);
+  const totContanti = c2c(attive.filter(c => c.tipo !== "pos").reduce((t, c) => t + lordoCassa(c), 0));
+  const totFondi = c2c(attive.reduce((t, c) => t + fondoCassa(c), 0));
+  const totPos = c2c(attive.filter(c => c.tipo === "pos").reduce((t, c) => t + lordoCassa(c), 0));
+  const netto = c2c(totContanti - totFondi + totPos);
+  const perEnte = enti.map(e => {
+    const l = attive.filter(c => c.ente === e.id);
+    return { e, contanti: c2c(l.filter(c => c.tipo !== "pos").reduce((t, c) => t + lordoCassa(c) - fondoCassa(c), 0)),
+      pos: c2c(l.filter(c => c.tipo === "pos").reduce((t, c) => t + lordoCassa(c), 0)) };
+  }).filter(x => x.contanti || x.pos);
+  const senzaEnte = attive.filter(c => !c.ente && lordoCassa(c)).length;
+
+  return (
+    <div>
+      <div className="panel">
+        <h2>Incassi per tipo</h2>
+        <div className="stats" style={{ marginBottom: 10 }}>
+          <div className="stat ok"><b className="num">{euro(totContanti - totFondi)}</b><i>contanti netti</i></div>
+          <div className="stat ok"><b className="num">{euro(totPos)}</b><i>pos</i></div>
+          <div className="stat warn"><b className="num">{euro(totFondi)}</b><i>fondi cassa</i></div>
+          <div className="stat"><b className="num">{euro(netto)}</b><i>incasso totale</i></div>
+        </div>
+        {perEnte.length > 0 && (
+          <div className="casse-enti">
+            {perEnte.map(x => (
+              <div key={x.e.id}><b>{x.e.nome}</b>: contanti {euro(x.contanti)} · POS {euro(x.pos)}</div>
+            ))}
+          </div>
+        )}
+        {senzaEnte > 0 && <p className="hint" style={{ color: "var(--rosso)" }}>{senzaEnte === 1 ? "1 cassa non ha" : senzaEnte + " casse non hanno"} un'associazione: scegli chi tiene i soldi, se no il suo incasso non entra nei conti delle associazioni.</p>}
+        <p className="hint" style={{ marginTop: 8 }}>
+          Ogni cassa e ogni POS entra nella ripartizione come un ricavo dell'associazione che tiene i soldi. Il fondo cassa viene tolto dall'incasso e restituito a chi l'ha messo.
+        </p>
+        <div className="row" style={{ marginTop: 10, flexWrap: "wrap" }}>
+          <button className="btn sm" onClick={() => nuova("contanti")}>+ Cassa contanti</button>
+          <button className="btn ghost sm" onClick={() => nuova("pos")}>+ POS</button>
+        </div>
+      </div>
+
+      {casse.length === 0 && <p className="hint" style={{ margin: "12px 2px" }}>Nessuna cassa. Aggiungi qui sopra le casse contanti e i POS della serata.</p>}
+
+      {casse.map(c => {
+        const pos = c.tipo === "pos", lordo = lordoCassa(c), fondo = fondoCassa(c), aperta = aperte.has(c.id);
+        return (
+          <div key={c.id} className={"cassa-card" + (c.inRipartizione === false ? " esclusa" : "")}>
+            <div className="cassa-testa">
+              <button className="area-freccia" onClick={() => gira(c.id)} aria-expanded={aperta}>{aperta ? "▾" : "▸"}</button>
+              <span className={"tag " + (pos ? "pos" : "contanti")}>{pos ? "POS" : "Contanti"}</span>
+              <button className="cassa-nome" onClick={() => gira(c.id)}>{c.nome}</button>
+              <span className="cassa-tot num">{euro(pos ? lordo : lordo - fondo)}</span>
+            </div>
+            {!aperta && (
+              <div className="cassa-riep" onClick={() => gira(c.id)}>
+                {nomeEnte(c.ente) || "associazione da scegliere"}
+                {!pos && " · contato " + euro(lordo) + (fondo ? " − fondo " + euro(fondo) : "")}
+                {c.inRipartizione === false && " · fuori dalla ripartizione"}
+              </div>
+            )}
+            {aperta && (
+              <div className="cassa-corpo">
+                <div className="row" style={{ flexWrap: "wrap" }}>
+                  <div className="field"><label>Nome</label>
+                    <input value={c.nome} onChange={e => patch(c.id, { nome: e.target.value })} /></div>
+                  <div className="field"><label>{pos ? "Chi riceve i soldi" : "Chi tiene la cassa"}</label>
+                    <select value={c.ente || ""} onChange={e => patch(c.id, { ente: e.target.value })}>
+                      <option value="">— scegli —</option>
+                      {enti.map(e => <option key={e.id} value={e.id}>{e.nome}</option>)}
+                    </select></div>
+                </div>
+
+                {pos ? (
+                  <div className="field"><label>Totale incassato col POS (€)</label>
+                    <input inputMode="decimal" value={c.totale || ""} placeholder="0,00" onChange={e => patch(c.id, { totale: e.target.value })} /></div>
+                ) : (<>
+                  <div className="row" style={{ flexWrap: "wrap" }}>
+                    <div className="field"><label>Fondo cassa (€)</label>
+                      <input inputMode="decimal" value={c.fondo || ""} placeholder="0,00" onChange={e => patch(c.id, { fondo: e.target.value })} /></div>
+                    <div className="field"><label>Fondo messo da</label>
+                      <select value={c.fondoDa || ""} onChange={e => patch(c.id, { fondoDa: e.target.value })}>
+                        <option value="">come chi tiene la cassa</option>
+                        {enti.map(e => <option key={e.id} value={e.id}>{e.nome}</option>)}
+                      </select></div>
+                  </div>
+                  <div className="tagli-titolo">Conteggio contanti</div>
+                  <div className="tagli">
+                    {TAGLI.map(v => {
+                      const n = (c.tagli || {})[String(v)] || "";
+                      return (
+                        <div key={v} className={"taglio" + (v < 5 ? " moneta" : "")}>
+                          <span className="taglio-v">{v >= 1 ? v + " €" : Math.round(v * 100) + " c"}</span>
+                          <span className="taglio-x">×</span>
+                          <input inputMode="numeric" value={n} placeholder="0" onChange={e => patchTaglio(c, v, e.target.value.replace(/[^0-9]/g, ""))} />
+                          <span className="taglio-sub num">{numIt(n) ? euro(numIt(n) * v) : ""}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {!haTagli(c) && (
+                    <div className="field" style={{ marginTop: 8 }}><label>…oppure totale contato a mano (€)</label>
+                      <input inputMode="decimal" value={c.totale || ""} placeholder="0,00" onChange={e => patch(c.id, { totale: e.target.value })} /></div>
+                  )}
+                  <div className="cassa-conti">
+                    <div><span>Contato</span><b className="num">{euro(lordo)}</b></div>
+                    <div><span>meno fondo cassa</span><b className="num">− {euro(fondo)}</b></div>
+                    <div className="tot"><span>Incasso netto</span><b className="num">{euro(lordo - fondo)}</b></div>
+                  </div>
+                </>)}
+
+                <div className="field" style={{ marginTop: 8 }}><label>Note</label>
+                  <input value={c.note || ""} onChange={e => patch(c.id, { note: e.target.value })} placeholder="es. chiusa alle 2:00 da Marco" /></div>
+                <label className="check" style={{ marginTop: 8 }}>
+                  <input type="checkbox" checked={c.inRipartizione !== false} onChange={e => patch(c.id, { inRipartizione: e.target.checked })} />
+                  Entra nella ripartizione fra le associazioni
+                </label>
+                <button className="btn danger sm" style={{ marginTop: 10 }} onClick={() => elimina(c)}>Elimina {pos ? "POS" : "cassa"}</button>
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
