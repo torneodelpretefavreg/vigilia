@@ -3334,7 +3334,6 @@ function FinanzeView({ finanze, pronte, onSalva: salvaDoc, log, mostra }) {
 
   return (
     <div style={{ marginTop: 16 }}>
-      {sotto !== "casse" && <IncassoNetto casse={casse} onClick={() => setSotto("casse")} />}
       <div className="stats" style={{ marginBottom: 14 }}>
         <div className="stat ok"><b className="num">{euro(R.ricaviNetti)}</b><i>ricavi netti</i></div>
         <div className="stat bad"><b className="num">{euro(R.costi)}</b><i>costi</i></div>
