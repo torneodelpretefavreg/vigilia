@@ -419,26 +419,32 @@
   .tag.pos{color:var(--blu,#3E9BE0);border-color:currentColor} .tag.contanti{color:var(--verde);border-color:currentColor}
   .tag.cassa{color:var(--muted);margin-left:4px}
   tr.da-cassa td{background:var(--surface-2)}
-  .incasso-top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 16px; padding:12px 16px; margin-bottom:12px; border-radius:12px; background:var(--surface); border:2px solid var(--verde); cursor:pointer; }
-.incasso-top b { display:block; font-size:28px; color:var(--verde); line-height:1.1; }
-.incasso-top i { font-style:normal; font-size:13px; opacity:.75; }
-.incasso-top span { font-size:14px; font-weight:600; }
+  .incasso-top{padding:12px 16px;margin-bottom:12px;border-radius:12px;background:var(--surface);border:2px solid var(--verde)}
+  .incasso-top.cliccabile{cursor:pointer}
+  .incasso-tit i{display:block;font-style:normal;font-size:13px;opacity:.75}
+  .incasso-tit b{display:block;font-size:30px;color:var(--verde);line-height:1.15;margin-bottom:6px}
+  .incasso-conto{width:100%;max-width:420px;border-collapse:collapse;font-size:14px}
+  .incasso-conto td{padding:3px 0}
+  .incasso-conto td.num{text-align:right;white-space:nowrap;padding-left:12px}
+  .incasso-conto tr.meno td{color:var(--amber)}
+  .incasso-conto tr.sub td,.incasso-conto tr.tot td{border-top:1px solid var(--line);font-weight:700}
+  .incasso-conto tr.tot td{color:var(--verde)}
 .casse-enti{display:flex;flex-direction:column;gap:3px;font-size:13px;margin-bottom:6px}
   .tagli-titolo{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:12px 0 6px}
-  .tagli{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px}
-  .taglio{display:grid;grid-template-columns:58px 12px 1fr 80px;align-items:center;gap:6px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:4px 8px}
+  .tagli{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:6px}
+  .taglio{display:grid;grid-template-columns:60px 12px 96px minmax(0,1fr);align-items:center;gap:6px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:4px 8px}
   .taglio.moneta{border-style:dashed}
   .taglio-v{font:700 14px "JetBrains Mono",monospace;text-align:right}
   .taglio-x{color:var(--muted);text-align:center}
-  .taglio input{padding:6px 8px;text-align:center;min-width:0}
-  .taglio-sub{font-size:12px;color:var(--muted);text-align:right}
+  .taglio input{width:96px;min-width:96px;box-sizing:border-box;padding:6px 8px;text-align:center;font-size:17px;font-weight:700;-webkit-appearance:none;appearance:none}
+  .taglio-sub{font-size:14px;color:var(--text);text-align:right;white-space:nowrap}
   .cassa-conti{margin-top:10px;display:flex;flex-direction:column;gap:3px;max-width:340px;margin-left:auto}
   .cassa-conti>div{display:flex;justify-content:space-between;font-size:14px}
   .cassa-conti .tot{border-top:1px solid var(--line);padding-top:4px;font-size:16px}
   @media(max-width:760px){
     .tagli{grid-template-columns:minmax(0,1fr)}
-    .taglio{grid-template-columns:64px 14px 1fr 84px}
-    .taglio input{min-height:36px;font-size:17px;padding:4px 8px}
+    .taglio{grid-template-columns:64px 14px 110px minmax(0,1fr)}
+    .taglio input{width:110px;min-width:110px;min-height:40px;font-size:18px;padding:4px 8px}
     .taglio{padding:3px 8px}
     .cassa-conti{max-width:none}
   }
@@ -2927,6 +2933,28 @@ function Presenti({ presenti, aree, collocazioni, fuoriElenco, puo, turno, onSal
 }
 
 
+/* Riquadro unico dell'incasso: stesso conto in Costi e ricavi e in Casse e POS */
+function IncassoNetto({ casse, onClick }) {
+  const att = (casse || []).filter(c => c.inRipartizione !== false);
+  if (!att.length) return null;
+  const contati = c2c(att.filter(c => c.tipo !== "pos").reduce((t, c) => t + lordoCassa(c), 0));
+  const fondi = c2c(att.reduce((t, c) => t + fondoCassa(c), 0));
+  const pos = c2c(att.filter(c => c.tipo === "pos").reduce((t, c) => t + lordoCassa(c), 0));
+  const netti = c2c(contati - fondi), totale = c2c(netti + pos);
+  return (
+    <div className={"incasso-top" + (onClick ? " cliccabile" : "")} onClick={onClick} title={onClick ? "Apri Casse e POS" : undefined}>
+      <div className="incasso-tit"><i>Incasso netto della serata</i><b className="num">{euro(totale)}</b></div>
+      <table className="incasso-conto"><tbody>
+        <tr><td>Contanti contati nelle casse</td><td className="num">{euro(contati)}</td></tr>
+        <tr className="meno"><td>− Fondo cassa (da restituire)</td><td className="num">− {euro(fondi)}</td></tr>
+        <tr className="sub"><td>= Contanti netti</td><td className="num">{euro(netti)}</td></tr>
+        <tr><td>+ POS</td><td className="num">{euro(pos)}</td></tr>
+        <tr className="tot"><td>= Incasso netto</td><td className="num">{euro(totale)}</td></tr>
+      </tbody></table>
+    </div>
+  );
+}
+
 /* =========================================================
    COSTI & RICAVI (budget, consuntivo, ripartizione) + Anagrafica
    ========================================================= */
@@ -3301,23 +3329,12 @@ function FinanzeView({ finanze, pronte, onSalva: salvaDoc, log, mostra }) {
   };
 
   const versamenti = useMemo(() => calcolaVersamenti(R.enti), [R]);
-  const incassoCasse = useMemo(() => {
-    const att = (casse || []).filter(c => c.inRipartizione !== false);
-    const contanti = c2c(att.filter(c => c.tipo !== "pos").reduce((t, c) => t + lordoCassa(c) - fondoCassa(c), 0));
-    const pos = c2c(att.filter(c => c.tipo === "pos").reduce((t, c) => t + lordoCassa(c), 0));
-    return { n: att.length, contanti, pos, totale: c2c(contanti + pos) };
-  }, [casse]);
 
   if (!pronte) return <div style={{ padding: 40 }} className="hint">Carico costi e ricavi…</div>;
 
   return (
     <div style={{ marginTop: 16 }}>
-      {incassoCasse.n > 0 && (
-        <div className="incasso-top" onClick={() => setSotto("casse")} title="Apri Casse e POS">
-          <div><b className="num">{euro(incassoCasse.totale)}</b><i>incasso netto (senza fondo cassa)</i></div>
-          <span>contanti {euro(incassoCasse.contanti)} · POS {euro(incassoCasse.pos)}</span>
-        </div>
-      )}
+      {sotto !== "casse" && <IncassoNetto casse={casse} onClick={() => setSotto("casse")} />}
       <div className="stats" style={{ marginBottom: 14 }}>
         <div className="stat ok"><b className="num">{euro(R.ricaviNetti)}</b><i>ricavi netti</i></div>
         <div className="stat bad"><b className="num">{euro(R.costi)}</b><i>costi</i></div>
@@ -3628,10 +3645,6 @@ function CasseView({ casse, enti, onSalva, log, mostra }) {
   const nomeEnte = (id) => { const e = enti.find(x => x.id === id); return e ? e.nome : ""; };
 
   const attive = casse.filter(c => c.inRipartizione !== false);
-  const totContanti = c2c(attive.filter(c => c.tipo !== "pos").reduce((t, c) => t + lordoCassa(c), 0));
-  const totFondi = c2c(attive.reduce((t, c) => t + fondoCassa(c), 0));
-  const totPos = c2c(attive.filter(c => c.tipo === "pos").reduce((t, c) => t + lordoCassa(c), 0));
-  const netto = c2c(totContanti - totFondi + totPos);
   const perEnte = enti.map(e => {
     const l = attive.filter(c => c.ente === e.id);
     return { e, contanti: c2c(l.filter(c => c.tipo !== "pos").reduce((t, c) => t + lordoCassa(c) - fondoCassa(c), 0)),
@@ -3642,17 +3655,12 @@ function CasseView({ casse, enti, onSalva, log, mostra }) {
   return (
     <div>
       <div className="panel">
-        <h2>Incassi per tipo</h2>
-        <div className="stats" style={{ marginBottom: 10 }}>
-          <div className="stat ok"><b className="num">{euro(totContanti - totFondi)}</b><i>contanti netti</i></div>
-          <div className="stat ok"><b className="num">{euro(totPos)}</b><i>pos</i></div>
-          <div className="stat warn"><b className="num">{euro(totFondi)}</b><i>fondi cassa</i></div>
-          <div className="stat"><b className="num">{euro(netto)}</b><i>incasso totale</i></div>
-        </div>
+        <IncassoNetto casse={casse} />
         {perEnte.length > 0 && (
           <div className="casse-enti">
+            <div className="hint">Incasso netto per associazione (chi tiene i soldi):</div>
             {perEnte.map(x => (
-              <div key={x.e.id}><b>{x.e.nome}</b>: contanti {euro(x.contanti)} · POS {euro(x.pos)}</div>
+              <div key={x.e.id}><b>{x.e.nome}</b>: {euro(x.contanti + x.pos)} <span className="hint">(contanti netti {euro(x.contanti)} · POS {euro(x.pos)})</span></div>
             ))}
           </div>
         )}
