@@ -418,6 +418,9 @@
   .cassa-corpo{padding:4px 14px 14px;border-top:1px solid var(--line)}
   .tag.pos{color:var(--blu,#3E9BE0);border-color:currentColor} .tag.contanti{color:var(--verde);border-color:currentColor}
   .tag.cassa{color:var(--muted);margin-left:4px}
+  .pag-btn{margin-left:6px;font:600 12px inherit;font-family:inherit;padding:3px 9px;border-radius:20px;cursor:pointer;border:1px solid;background:transparent;vertical-align:middle}
+  .pag-btn.no{color:var(--rosso);border-color:rgba(228,91,109,.55)}
+  .pag-btn.si{color:var(--verde);border-color:var(--verde);background:rgba(79,195,161,.12)}
   tr.da-cassa td{background:var(--surface-2)}
   .incasso-top{padding:12px 16px;margin-bottom:12px;border-radius:12px;background:var(--surface);border:2px solid var(--verde)}
   .incasso-top.cliccabile{cursor:pointer}
@@ -2984,6 +2987,8 @@ function FinanzeView({ finanze, pronte, onSalva: salvaDoc, log, mostra }) {
     let l = vociTutte.slice();
     if (["costo", "ricavo", "prelievo", "fondo"].indexOf(filtro) >= 0) l = l.filter(v => (v.tipo || "costo") === filtro);
     if (filtro === "daconsuntivare") l = l.filter(v => v.consuntivo === null || v.consuntivo === undefined);
+    if (filtro === "dapagare") l = l.filter(v => (v.tipo || "costo") === "costo" && !v.pagato);
+    if (filtro === "pagati") l = l.filter(v => (v.tipo || "costo") === "costo" && v.pagato);
     if (filtroEnte) l = l.filter(v => (v.ente || "") === filtroEnte);
     return l.sort((a, b) => (b.creata || 0) - (a.creata || 0));
   }, [vociTutte, filtro, filtroEnte]);
@@ -3002,6 +3007,24 @@ function FinanzeView({ finanze, pronte, onSalva: salvaDoc, log, mostra }) {
     onSalva({ ...finanze, voci: voci.filter(x => x.id !== id) });
     log("ha eliminato la voce " + (v ? v.voce : id));
     setModaleVoce(null); mostra("Voce eliminata");
+  };
+
+  const segnaPagato = (v, si) => {
+    const oggi = new Date().toISOString().slice(0, 10);
+    onSalva({ ...finanze, voci: voci.map(x => x.id === v.id ? { ...x, pagato: si, dataPagamento: si ? (x.dataPagamento || oggi) : "", ...firma() } : x) });
+    log("ha segnato " + v.voce + (si ? " come pagato" : " come da pagare"));
+    mostra(si ? "Segnato pagato" : "Segnato da pagare");
+  };
+  const costiTutti = voci.filter(v => (v.tipo || "costo") === "costo");
+  const daPagare = costiTutti.filter(v => !v.pagato);
+  const totDaPagare = c2c(daPagare.reduce((t, v) => t + importoVoce(v), 0));
+  const totPagato = c2c(costiTutti.filter(v => v.pagato).reduce((t, v) => t + importoVoce(v), 0));
+  const fatti = finanze.versamentiFatti || {};
+  const segnaVersamento = (g, si) => {
+    const k = g.da + "→" + g.a, n = { ...fatti };
+    if (si) n[k] = { importo: g.importo, data: new Date().toISOString().slice(0, 10) }; else delete n[k];
+    onSalva({ ...finanze, versamentiFatti: n });
+    log("ha segnato il versamento " + g.da + " → " + g.a + (si ? " come fatto" : " come da fare"));
   };
 
   const patchSoggetto = (id, patch, azione) => {
@@ -3059,7 +3082,7 @@ function FinanzeView({ finanze, pronte, onSalva: salvaDoc, log, mostra }) {
   /* ---------- Esportazioni ---------- */
   const righeDettaglio = () => {
     const h = ["Tipo", "Voce", "Associazione", "Controparte", "Preventivo", "Consuntivo", "Importo usato",
-      "% alle associazioni", "Netto associazioni", "Da girare", "Ripartita", "Data", "Note"];
+      "% alle associazioni", "Netto associazioni", "Da girare", "Ripartita", "Data", "Note", "Pagamento"];
     const r = vociTutte.slice().sort((a, b) => String(a.tipo).localeCompare(String(b.tipo)) || String(a.voce).localeCompare(String(b.voce), "it")).map(v => {
       const imp = importoVoce(v), q = quotaAssoc(v);
       const netto = v.tipo === "ricavo" ? imp * q / 100 : imp;
@@ -3067,7 +3090,8 @@ function FinanzeView({ finanze, pronte, onSalva: salvaDoc, log, mostra }) {
       return [et, v.voce, nomeEnte(v.ente), nomeSoggetto(v.soggetto),
         Number(v.preventivo) || 0, (v.consuntivo === null || v.consuntivo === undefined) ? "" : Number(v.consuntivo) || 0,
         imp, v.tipo === "ricavo" ? q : 100, +netto.toFixed(2), v.tipo === "ricavo" ? +(imp - netto).toFixed(2) : 0,
-        v.ripartita === false ? "no" : "sì", v.data || "", v.note || ""];
+        v.ripartita === false ? "no" : "sì", v.data || "", v.note || "",
+        (v.tipo || "costo") === "costo" && !v.daCassa ? (v.pagato ? "pagato" + (v.dataPagamento ? " il " + v.dataPagamento.split("-").reverse().join("/") : "") : "da pagare") : ""];
     });
     return [h].concat(r);
   };
@@ -3302,7 +3326,7 @@ function FinanzeView({ finanze, pronte, onSalva: salvaDoc, log, mostra }) {
       styles: { ...base.styles, fontSize: 7.8 },
       head: [["Tipo", "Voce", "Associazione", "Controparte", "Preventivo", "Consuntivo", "Importo usato", "% assoc.", "Netto assoc.", "Da girare", "Rip.", "Note"]],
       body: det.map(r => [r[0], r[1], r[2], r[3], num(r[4]), r[5] === "" ? "da fare" : num(r[5]), num(r[6]),
-        r[0].startsWith("Ricavo") ? pct(r[7]) : "", num(r[8]), r[9] ? num(r[9]) : "", r[10], [r[11], r[12]].filter(Boolean).join(" · ")]),
+        r[0].startsWith("Ricavo") ? pct(r[7]) : "", num(r[8]), r[9] ? num(r[9]) : "", r[10], [r[13], r[11], r[12]].filter(Boolean).join(" · ")]),
       columnStyles: {
         0: { cellWidth: 20 }, 1: { cellWidth: 44, fontStyle: "bold" }, 2: { cellWidth: 26 }, 3: { cellWidth: 28 },
         4: { cellWidth: 21 }, 5: { cellWidth: 21 }, 6: { cellWidth: 21 }, 7: { cellWidth: 14 }, 8: { cellWidth: 21 }, 9: { cellWidth: 19 }, 10: { cellWidth: 9, halign: "center" }
@@ -3341,6 +3365,8 @@ function FinanzeView({ finanze, pronte, onSalva: salvaDoc, log, mostra }) {
         <div className="stat warn"><b className="num">{euro(R.girate)}</b><i>alle attività</i></div>
         {R.fondi > 0 && <div className="stat warn"><b className="num">{euro(R.fondi)}</b><i>fondo cassa</i></div>}
         <div className={"stat " + (R.daConsuntivare > 0 ? "warn" : "")}><b className="num">{R.daConsuntivare}</b><i>da consuntivare</i></div>
+        {costiTutti.length > 0 && <div className={"stat " + (daPagare.length ? "bad" : "ok")} style={{ cursor: "pointer" }} onClick={() => { setSotto("voci"); setFiltro("dapagare"); }}
+          title="Vedi i costi ancora da pagare"><b className="num">{euro(totDaPagare)}</b><i>da pagare ({daPagare.length})</i></div>}
         {R.senzaEnte > 0 && <div className="stat bad"><b className="num">{R.senzaEnte}</b><i>senza associazione</i></div>}
       </div>
 
@@ -3358,7 +3384,7 @@ function FinanzeView({ finanze, pronte, onSalva: salvaDoc, log, mostra }) {
       {sotto === "voci" && (
         <div className="panel">
           <div className="filtri">
-            {[["tutte", "Tutte"], ["ricavo", "Ricavi"], ["costo", "Costi"], ["prelievo", "Prelievi"], ["fondo", "Fondo cassa"], ["daconsuntivare", "Da consuntivare"]].map(([k, l]) => (
+            {[["tutte", "Tutte"], ["ricavo", "Ricavi"], ["costo", "Costi"], ["prelievo", "Prelievi"], ["fondo", "Fondo cassa"], ["daconsuntivare", "Da consuntivare"], ["dapagare", "Da pagare"], ["pagati", "Pagati"]].map(([k, l]) => (
               <button key={k} className={"chip" + (filtro === k ? " on" : "")} onClick={() => setFiltro(k)}>{l}</button>
             ))}
             <select value={filtroEnte} onChange={e => setFiltroEnte(e.target.value)} style={{ width: 190 }}>
@@ -3369,7 +3395,10 @@ function FinanzeView({ finanze, pronte, onSalva: salvaDoc, log, mostra }) {
           <div className="row" style={{ marginBottom: 10 }}>
             <button className="btn sm" onClick={() => setModaleVoce({})}>+ Voce</button>
           </div>
-          {listaVoci.length === 0 && <p className="hint">Nessuna voce. Aggiungine una con "+ Voce".</p>}
+          {(filtro === "dapagare" || filtro === "pagati") && costiTutti.length > 0 && (
+            <p className="hint" style={{ margin: "0 0 10px" }}>Costi pagati {euro(totPagato)} · ancora da pagare <b style={{ color: "var(--rosso)" }}>{euro(totDaPagare)}</b>. Tocca "Da pagare" su una voce quando la paghi.</p>
+          )}
+          {listaVoci.length === 0 && <p className="hint">{filtro === "dapagare" ? "Tutti i costi sono pagati." : "Nessuna voce. Aggiungine una con \"+ Voce\"."}</p>}
           {listaVoci.length > 0 && (
             <table className="tab-cards">
               <thead><tr><th>Voce</th><th>Associazione</th><th>Controparte</th><th>Preventivo</th><th>Consuntivo</th></tr></thead>
@@ -3382,6 +3411,11 @@ function FinanzeView({ finanze, pronte, onSalva: salvaDoc, log, mostra }) {
                       <td data-label="Voce">
                         <span className={"tag " + (v.tipo || "costo")}>{tipoVoceLabel(v.tipo)}</span>
                         {v.daCassa && <span className="tag cassa">da Casse e POS</span>}
+                        {(v.tipo || "costo") === "costo" && !v.daCassa && (
+                          <button className={"pag-btn " + (v.pagato ? "si" : "no")} title={v.pagato ? "Pagato" + (v.dataPagamento ? " il " + v.dataPagamento.split("-").reverse().join("/") : "") + ": tocca per segnarlo da pagare" : "Da pagare: tocca quando è pagato"}
+                            onClick={e => { e.stopPropagation(); segnaPagato(v, !v.pagato); }}>
+                            {v.pagato ? "✓ Pagato" : "Da pagare"}</button>
+                        )}
                         <div className="fin-cat">{v.voce}</div>
                         <div className="fin-sub">
                           {v.data ? v.data + " · " : ""}
@@ -3487,15 +3521,22 @@ function FinanzeView({ finanze, pronte, onSalva: salvaDoc, log, mostra }) {
             <p className="hint">Proposta con il minor numero di bonifici per chiudere i conti; i fondi cassa anticipati sono già compresi.</p>
             {versamenti.length > 0 ? (
               <table className="tab-cards">
-                <thead><tr><th>Chi versa</th><th>A chi</th><th>Importo</th></tr></thead>
+                <thead><tr><th>Chi versa</th><th>A chi</th><th>Importo</th><th>Stato</th></tr></thead>
                 <tbody>
-                  {versamenti.map((g, i) => (
+                  {versamenti.map((g, i) => {
+                    const f = fatti[g.da + "→" + g.a];
+                    const cambiato = f && Math.abs((f.importo || 0) - g.importo) >= 0.01;
+                    return (
                     <tr key={i}>
                       <td data-label="Chi versa"><b>{g.da}</b></td>
                       <td data-label="A chi"><b>{g.a}</b></td>
                       <td className="num imp" data-label="Importo"><b>{euro(g.importo)}</b></td>
-                    </tr>
-                  ))}
+                      <td data-label="Stato">
+                        <button className={"pag-btn " + (f ? "si" : "no")} onClick={() => segnaVersamento(g, !f)}>{f ? "✓ Versato" : "Da versare"}</button>
+                        {cambiato && <div className="hint" style={{ color: "var(--amber)" }}>versati {euro(f.importo)}: i conti sono cambiati, controlla</div>}
+                      </td>
+                    </tr>);
+                  })}
                 </tbody>
               </table>
             ) : <p className="hint">Nessun versamento da fare: i conti sono già pari.</p>}
@@ -3848,6 +3889,16 @@ function ModaleVoce({ dati, soggetti, enti, onSalva, onElimina, onChiudi }) {
                 Venduto già compreso negli incassi delle casse (non lo sommo di nuovo, tolgo solo la quota dell'attività)
               </label>
             )}
+          </div>
+        )}
+        {f.tipo === "costo" && (
+          <div className="row" style={{ alignItems: "center" }}>
+            <label className="check" style={{ margin: "4px 0 10px" }}>
+              <input type="checkbox" checked={!!f.pagato} onChange={e => setF(p => ({ ...p, pagato: e.target.checked, dataPagamento: e.target.checked ? (p.dataPagamento || new Date().toISOString().slice(0, 10)) : "" }))} />
+              Già pagato
+            </label>
+            {f.pagato && <div className="field"><label>Pagato il</label>
+              <input type="date" value={f.dataPagamento || ""} onChange={e => set("dataPagamento", e.target.value)} /></div>}
           </div>
         )}
         {f.tipo !== "fondo" && (
