@@ -3108,6 +3108,12 @@ function FinanzeView({ finanze, pronte, onSalva: salvaDoc, log, mostra }) {
   };
 
   /* ---------- Esportazioni ---------- */
+  /* con che soldi è stata pagata una spesa: contanti di una cassa, un POS o i soldi dell'associazione */
+  const comePagato = (v) => {
+    const c = v.pagatoCon && casse.find(x => x.id === v.pagatoCon);
+    if (!c) return "con soldi dell'associazione";
+    return c.tipo === "pos" ? "con incasso " + c.nome : "in contanti da " + c.nome;
+  };
   const righeDettaglio = () => {
     const h = ["Tipo", "Voce", "Associazione", "Controparte", "Preventivo", "Consuntivo", "Importo usato",
       "% alle associazioni", "Netto associazioni", "Da girare", "Ripartita", "Data", "Note", "Pagamento"];
@@ -3119,7 +3125,7 @@ function FinanzeView({ finanze, pronte, onSalva: salvaDoc, log, mostra }) {
         Number(v.preventivo) || 0, (v.consuntivo === null || v.consuntivo === undefined) ? "" : Number(v.consuntivo) || 0,
         imp, v.tipo === "ricavo" ? q : 100, +netto.toFixed(2), v.tipo === "ricavo" ? +(imp - netto).toFixed(2) : 0,
         v.ripartita === false ? "no" : "sì", v.data || "", v.note || "",
-        (v.tipo || "costo") === "costo" && !v.daCassa ? (v.pagato ? "pagato" + (v.dataPagamento ? " il " + v.dataPagamento.split("-").reverse().join("/") : "") : "da pagare") : ""];
+        (v.tipo || "costo") === "costo" && !v.daCassa ? (v.pagato ? "pagato" + (v.dataPagamento ? " il " + v.dataPagamento.split("-").reverse().join("/") : "") + " · " + comePagato(v) : "da pagare") : ""];
     });
     return [h].concat(r);
   };
@@ -3352,7 +3358,7 @@ function FinanzeView({ finanze, pronte, onSalva: salvaDoc, log, mostra }) {
     pdf.autoTable({
       ...base, startY: y,
       styles: { ...base.styles, fontSize: 7.8 },
-      head: [["Tipo", "Voce", "Associazione", "Controparte", "Preventivo", "Consuntivo", "Importo usato", "% assoc.", "Netto assoc.", "Da girare", "Rip.", "Note"]],
+      head: [["Tipo", "Voce", "Associazione", "Controparte", "Preventivo", "Consuntivo", "Importo usato", "% assoc.", "Netto assoc.", "Da girare", "Rip.", "Pagamento e note"]],
       body: det.map(r => [r[0], r[1], r[2], r[3], num(r[4]), r[5] === "" ? "da fare" : num(r[5]), num(r[6]),
         r[0].startsWith("Ricavo") ? pct(r[7]) : "", num(r[8]), r[9] ? num(r[9]) : "", r[10], [r[13], r[11], r[12]].filter(Boolean).join(" · ")]),
       columnStyles: {
